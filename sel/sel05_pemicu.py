@@ -191,7 +191,7 @@ print(f"  terbuang serpihan    : {int((~layak_bentuk).sum()):,} "
 sel_das = cand[layak_bentuk].copy().reset_index(drop=True)
 assert len(sel_das), "tidak ada DAS lolos saringan bentuk"
 
-# ── atribut dari gerbang 1 ───────────────────────────────────────────────
+# ── atribut dari gerbang 1 ───────────────────────────────────────────
 sel_das["kat_maks"] = 0
 sel_das["kab_picu"] = ""
 _prov_pdcht = pd.Series(dtype=object)
@@ -208,7 +208,7 @@ if len(warn):
     _prov_pdcht = _sj.groupby(DAS_NAMA)[PD_PROV].agg(
         lambda s: sorted(set(s.dropna().astype(str)))[0] if s.notna().any() else np.nan)
 
-# ── atribut dari gerbang 2 & 3 ───────────────────────────────────────────
+# ── atribut dari gerbang 2 & 3 ───────────────────────────────────────
 _kol_kec = ["picu_bnpb", "picu_hujan", "n_kec_picu", "bnpb_maks",
             "kec_picu", "kec_hujan_maks"]
 for _c in _kol_kec:
