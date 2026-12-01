@@ -1,0 +1,36 @@
+# Rahasia
+.env
+*.env
+!.env.example
+rclone.conf
+credentials*.json
+service_account*.json
+token*.json
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Data & keluaran (tinggal di Google Drive, bukan di repo)
+data/
+output/
+cache/
+logs/
+*.tif
+*.tiff
+*.pkl
+*.gpkg
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.qmd
+*.zip
+*.grib
+*.grib2
+*.idx
+*.nc
+*.gdb/
