@@ -15,6 +15,8 @@ Contoh:
   python jalankan.py --periode 2026-11-II --paksa --produk-ke ~/drive/output/uji_vm
                                                  # uji kesetaraan (dasarian lampau)
   python jalankan.py --periode 2026-12-I --sampai 5   # berhenti setelah Sel 5
+  python jalankan.py --periode 2026-11-III --paksa --hanya-checkpoint \
+         --produk-ke ~/drive/output/uji_vm_dasIII     # uji kesetaraan cepat, tanpa API
 """
 from __future__ import annotations
 
@@ -163,6 +165,21 @@ def ringkas(p: Periode, v: dict, akar: str) -> str:
     ])
 
 
+def das_dari_ringkasan(dir_produk: str, slug: str) -> list[str]:
+    """Nama DAS yang BERHASIL di run sebelumnya, dari ringkasan_das_<SLUG>.csv.
+    Dipakai --hanya-checkpoint: target dibatasi ke DAS yang punya checkpoint
+    hasil, sehingga Sel 7 tidak memanggil FastFlood sama sekali."""
+    import csv
+    f = os.path.join(dir_produk, f"ringkasan_das_{slug}.csv")
+    if not os.path.exists(f):
+        raise RuntimeError(f"--hanya-checkpoint: tidak ada {f}")
+    with open(f, encoding="utf-8", newline="") as fh:
+        nama = [r["NAMA_DAS"] for r in csv.DictReader(fh) if r.get("NAMA_DAS")]
+    if not nama:
+        raise RuntimeError(f"--hanya-checkpoint: {f} kosong")
+    return nama
+
+
 # ═══════════════════════════ kabar berkala ═════════════════════════════
 class Pemantau(threading.Thread):
     def __init__(self, ns: dict, label: str, jam: float):
@@ -197,6 +214,10 @@ def main() -> int:
     ap.add_argument("--sampai", type=int, default=11, help="berhenti setelah Sel N")
     ap.add_argument("--produk-ke", help="ganti DIR_PRODUK (uji kesetaraan, "
                                         "supaya produk Colab tidak tertimpa)")
+    ap.add_argument("--hanya-checkpoint", action="store_true",
+                    help="uji kesetaraan cepat: target = DAS yang BERHASIL di run "
+                         "sebelumnya (ringkasan_das_<SLUG>.csv), semua dipulihkan dari "
+                         "checkpoint -> tanpa panggilan FastFlood. Wajib --produk-ke")
     ap.add_argument("--tanpa-notif", action="store_true")
     a = ap.parse_args()
 
@@ -204,6 +225,9 @@ def main() -> int:
     if a.tanpa_notif:
         os.environ.pop("TELEGRAM_TOKEN", None)
     akar = os.path.expanduser(os.environ.get("AKAR", "~/drive"))
+    if a.hanya_checkpoint and not a.produk_ke:
+        print("\n❌ --hanya-checkpoint wajib disertai --produk-ke, supaya produk "
+              "run sebelumnya (pembanding) tidak tertimpa\n"); return 3
     try:
         p = urai(a.periode) if a.periode else dari_tanggal(date.today())
     except ValueError as e:
@@ -282,6 +306,12 @@ def main() -> int:
                     print("⚠️  " + catatan_opsional[-1])
                     continue
                 raise
+            if nomor == 1 and a.hanya_checkpoint:
+                ns["DAS_TARGET"] = das_dari_ringkasan(ns["DIR_PRODUK"],
+                                                      ns["SLUG_PERIODE"])
+                print(f"\n[--hanya-checkpoint] DAS_TARGET = {len(ns['DAS_TARGET'])} DAS "
+                      f"yang berhasil di run sebelumnya; semuanya diharapkan "
+                      f"dipulihkan dari checkpoint (Sel 7: '0 DAS akan dijalankan')")
             if nomor == 1 and a.produk_ke:
                 ns["DIR_PRODUK"] = os.path.expanduser(a.produk_ke)
             if nomor == 7 and ns.get("BERHENTI") is not None and ns["BERHENTI"].is_set():

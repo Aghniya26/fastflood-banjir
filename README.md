@@ -65,7 +65,7 @@ tests/                 uji periode (nilai acuan dari Sel 1 notebook)
 ## Prinsip
 
 - `sel/` adalah kode notebook **apa adanya**. Perbaikan logika baru dikerjakan setelah
-  **uji kesetaraan** dengan Dasarian II November 2026 lolos. Lihat `docs/MIGRASI.md`.
+  **uji kesetaraan** dengan Dasarian III November 2026 lolos. Lihat `docs/MIGRASI.md`.
 - Rahasia (kunci API, token, password rclone) **tidak pernah** masuk repo.
 - Mengubah parameter tetap (resolusi, ambang, saklar) → edit `sel/sel01_parameter.py`
   lewat commit, supaya setiap perubahan tercatat.
@@ -74,7 +74,8 @@ tests/                 uji periode (nilai acuan dari Sel 1 notebook)
 
 ```bash
 cd ~/fastflood
-cp .env.example .env && chmod 600 .env      # isi nilainya
+[ -f .env ] || cp .env.example .env         # JANGAN timpa .env yang sudah terisi
+chmod 600 .env                              # lalu isi nilainya
 uv pip install -r requirements.txt
 chmod +x mulai_run.sh
 ```
