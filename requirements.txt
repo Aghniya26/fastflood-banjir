@@ -16,5 +16,8 @@ pyproj==3.8.0
 requests==2.32.4
 matplotlib==3.10.0
 openpyxl
+# Bawaan Colab yang tidak tercantum di daftar versi: dibutuhkan Sel 2/3 untuk
+# membaca/menulis checkpoint .nc (xr.open_dataarray / to_netcdf). Versi Colab belum dicek.
+netCDF4
 # Sel 11 (tinjauan HTML, opsional) — versi Colab belum dicek
 folium
