@@ -62,19 +62,32 @@ Sel 3, 4, 5, 8, 9, 10, 11: **tidak berubah satu baris pun.**
 ## Uji kesetaraan (wajib sebelum operasional)
 
 Acuan: **Dasarian III November 2026** — dasarian terakhir yang dijalankan di Colab dengan
-kode yang terbukti sama dengan repo.
+kode yang terbukti sama dengan repo. Run penuh Das III di Colab memakan >24 jam, hampir
+seluruhnya untuk DAS yang gagal dan dicoba ulang. Karena itu uji dipecah tiga, masing-masing
+menguji bagian yang berbeda:
+
+| Tahap | Menguji | Waktu |
+|---|---|---|
+| 1. `--sampai 5` | Sel 1–5: mount, ECMWF, checkpoint, tiga gerbang pemicu | ±10 menit |
+| 2. `--hanya-checkpoint` | Sel 7–10: pemulihan checkpoint, rekap, shapefile, zip | ±1 jam (perkiraan) |
+| 3. uji unggahan + run Das I Des | Sel 6–7 jalur API: unggah raster via rclone, FastFlood | run operasional |
 
 ```bash
-./mulai_run.sh 2026-11-III --paksa --produk-ke ~/drive/output/uji_vm_dasIII
-# setelah notifikasi selesai:
+# Tahap 1 — tabel pemicu kecamatan harus IDENTIK dengan Colab
+./mulai_run.sh 2026-11-III --paksa --produk-ke ~/drive/output/uji_vm_dasIII --sampai 5
+
+# Tahap 2 — target = DAS yang berhasil di Colab, semua dari checkpoint, tanpa API
+./mulai_run.sh 2026-11-III --paksa --hanya-checkpoint --produk-ke ~/drive/output/uji_vm_dasIII
 .venv/bin/python alat/uji_kesetaraan.py ~/drive/output/produk \
-    ~/drive/output/uji_vm_dasIII 20261121_20261130
+    ~/drive/output/uji_vm_dasIII 20261121_20261130 --hanya-checkpoint
 ```
 
-Kriteria (ringkasan §10): DAS target identik, hari terpilih identik, status kecamatan identik
+Di log Tahap 2, Sel 7 harus mencetak `0 DAS akan dijalankan`. Kalau ada DAS yang dijalankan,
+berarti checkpoint-nya tidak ditemukan — catat namanya.
+
+Kriteria (ringkasan §10): himpunan DAS identik, hari terpilih identik, status kecamatan identik
 ≥ 99%, total genangan ±1%. Selisih apa pun di luar itu dijelaskan dulu, bukan ditoleransi.
 
-Perkiraan durasi: DAS yang berhasil di Colab dipulihkan dari checkpoint (cepat); DAS yang
-gagal di Colab **diulang** karena kegagalan tidak di-checkpoint — untuk Dasarian II ada 172
-(±3–4 jam panggilan API), dan sebagian besar akan gagal lagi akibat bug DEM FastFlood. Itu
-wajar dan justru ikut menguji jalur unggahan rclone.
+Yang **tidak** diuji Tahap 1–2: jalur API (unggahan raster lewat rclone dan panggilan
+FastFlood). Itu diuji dengan skrip unggahan singkat lalu run Das I Desember — periksa di log
+bahwa setiap DAS mencetak `✓ raster dipakai` dan tidak ada `🚨 infiltrasi aktual 0`.

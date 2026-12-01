@@ -44,6 +44,8 @@ di Sel 1 (`TANGGAL`, `PERIODE_TEKS`, `SLUG_PERIODE`, `TAG_PDCHT`, `GDB_PDCHT`,
 ```bash
 ./mulai_run.sh 2026-12-I                    # periode tertentu
 ./mulai_run.sh 2026-12-I --sampai 5         # berhenti setelah Sel 5 (cek target DAS)
+./mulai_run.sh 2026-11-III --paksa --hanya-checkpoint --produk-ke ~/drive/output/uji
+                                            # ulang produk dari checkpoint, tanpa API
 .venv/bin/python jalankan.py --cek-saja     # pemeriksaan awal saja, tanpa mount
 ```
 
