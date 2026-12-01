@@ -3,6 +3,20 @@
 Sumber: `ECMWF_X_PDCHT_VERSION_(FASTFLOOD).ipynb`, versi 19 November 2026.
 Bukti lengkap: `python alat/banding_notebook.py <notebook.ipynb> -v`.
 
+**Dicocokkan dengan notebook yang benar-benar menjalankan Dasarian III November**
+(`... Versi Das III Nov.ipynb`, 1 Des 2026):
+
+- Sel 2–6 dan 8–11: identik.
+- Sel 1: beda hanya pada enam nilai per-dasarian — dan keenamnya **sama persis** dengan
+  turunan `--periode 2026-11-III` (diuji di `tests/test_periode.py`).
+- Sel 7: salah ketik `futur[fu].` sudah diperbaiki di Colab, sama dengan repo. Satu beda
+  kosmetik: pesan galat `cetakan DEM gagal (...` di Colab kehilangan kurung tutup; repo
+  mempertahankan versi berkurung. Hanya teks kolom `sebab`, tidak memengaruhi hasil.
+- Sel tambahan di notebook itu **tidak** dimigrasikan karena bukan bagian alur utama:
+  cek versi pustaka, AUDIT alur sungai, DIAGNOSA genangan dangkal, unduh/peta hujan
+  ECMWF mandiri, uji FABDEM, dan Sel 3b (peta hujan terbasah). Bisa ditambahkan ke
+  `alat/` bila dibutuhkan.
+
 ## Perubahan di dalam sel (bertanda `[VM]`)
 
 | Sel | Perubahan | Alasan |
@@ -47,17 +61,20 @@ Sel 3, 4, 5, 8, 9, 10, 11: **tidak berubah satu baris pun.**
 
 ## Uji kesetaraan (wajib sebelum operasional)
 
+Acuan: **Dasarian III November 2026** — dasarian terakhir yang dijalankan di Colab dengan
+kode yang terbukti sama dengan repo.
+
 ```bash
-./mulai_run.sh 2026-11-II --paksa --produk-ke ~/drive/output/uji_vm_dasII
+./mulai_run.sh 2026-11-III --paksa --produk-ke ~/drive/output/uji_vm_dasIII
 # setelah notifikasi selesai:
 .venv/bin/python alat/uji_kesetaraan.py ~/drive/output/produk \
-    ~/drive/output/uji_vm_dasII 20261111_20261120
+    ~/drive/output/uji_vm_dasIII 20261121_20261130
 ```
 
 Kriteria (ringkasan §10): DAS target identik, hari terpilih identik, status kecamatan identik
 ≥ 99%, total genangan ±1%. Selisih apa pun di luar itu dijelaskan dulu, bukan ditoleransi.
 
-Perkiraan durasi: DAS yang berhasil di Colab dipulihkan dari checkpoint (cepat); ±172 DAS yang
-gagal di Colab **diulang** karena kegagalan tidak di-checkpoint — ±3–4 jam panggilan API, dan
-sebagian besar akan gagal lagi akibat bug DEM FastFlood. Itu wajar dan justru ikut menguji
-jalur unggahan rclone.
+Perkiraan durasi: DAS yang berhasil di Colab dipulihkan dari checkpoint (cepat); DAS yang
+gagal di Colab **diulang** karena kegagalan tidak di-checkpoint — untuk Dasarian II ada 172
+(±3–4 jam panggilan API), dan sebagian besar akan gagal lagi akibat bug DEM FastFlood. Itu
+wajar dan justru ikut menguji jalur unggahan rclone.

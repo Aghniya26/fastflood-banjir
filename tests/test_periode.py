@@ -23,6 +23,17 @@ def test_sama_dengan_sel1_dasarian_II_november():
     assert v["LAYER_PDCHT"] == "shp_pdcht_kab_202611das1_final"
 
 
+def test_sama_dengan_sel1_dasarian_III_november():
+    """Nilai persis dari notebook Colab yang menjalankan Dasarian III November."""
+    v = nilai_sel1(urai("2026-11-III"), AKAR)
+    assert v["TANGGAL"] == "20261121"
+    assert v["PERIODE_TEKS"] == "Dasarian III November 2026 (21–30 November 2026)"
+    assert v["SLUG_PERIODE"] == "20261121_20261130"
+    assert v["TAG_PDCHT"] == "202611_dasIII"
+    assert v["GDB_PDCHT"] == f"{AKAR}/shp/pdcht/PDCHT_Kab_202611das2_final.gdb"
+    assert v["LAYER_PDCHT"] == "shp_pdcht_kab_202611das2_final"
+
+
 def test_pergantian_bulan_dan_tahun():
     p = urai("2026-12-I")
     assert p.kode_terbit == "202611das3"           # terbit das III November
