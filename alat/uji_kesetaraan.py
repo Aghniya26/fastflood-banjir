@@ -5,10 +5,16 @@
   mis.  python alat/uji_kesetaraan.py ~/drive/output/produk \\
             ~/drive/output/uji_vm_dasIII 20261121_20261130 --hanya-checkpoint
 
---hanya-checkpoint: pasangan dari `jalankan.py --hanya-checkpoint`. VM sengaja hanya
-memodelkan DAS yang BERHASIL di Colab, jadi kriteria 1 membandingkan himpunan DAS
-berhasil saja (DAS gagal Colab tidak dicoba ulang). Kesamaan target penuh sudah
-dibuktikan terpisah oleh Sel 5 (tabel pemicu kecamatan identik).
+--hanya-checkpoint: pasangan dari `jalankan.py --hanya-checkpoint`. DAS gagal Colab tidak
+dicoba ulang, jadi kriteria 1 membandingkan himpunan DAS yang DIMODELKAN saja. Kesamaan
+target penuh sudah dibuktikan terpisah oleh Sel 5 (tabel pemicu kecamatan identik).
+
+PENTING: ringkasan_das_<SLUG>.csv dibangun Sel 8 dari INFO_DAS, yang hanya berisi DAS
+yang DIJALANKAN di sesi terakhir — bukan yang dipulihkan dari checkpoint. Setelah Colab
+putus dan dilanjutkan, berkas itu tidak lengkap; pada run --hanya-checkpoint berkas itu
+kosong. Karena itu himpunan DAS diambil dari kolom DAS_semua di status_kecamatan, yang
+dibangun dari HASIL (semua DAS). Kriteria hari terpilih hanya dinilai bila kedua
+ringkasan_das tidak kosong.
 
 Kriteria:
   1. himpunan DAS target (berhasil + gagal) IDENTIK
@@ -30,7 +36,18 @@ def baca(d, nama, slug, wajib=True):
         if wajib:
             sys.exit(f"❌ tidak ada: {f}")
         return pd.DataFrame()
-    return pd.read_csv(f)
+    try:
+        return pd.read_csv(f)
+    except pd.errors.EmptyDataError:          # INFO_DAS kosong di sesi itu
+        return pd.DataFrame()
+
+
+def das_dimodelkan(st):
+    """Himpunan DAS dari kolom DAS_semua (dibangun dari HASIL = semua DAS)."""
+    if "DAS_semua" not in st.columns:
+        return set()
+    return {n.strip() for v in st["DAS_semua"].dropna().astype(str)
+            for n in v.split(", ") if n.strip()}
 
 
 def main(a, b, slug, hanya_ckpt=False) -> int:
@@ -40,34 +57,49 @@ def main(a, b, slug, hanya_ckpt=False) -> int:
         hasil.append(ok)
         print(f"{'✅' if ok else '❌'} {teks}")
 
-    # 1 & 2 — DAS target dan hari terpilih
+    sa, sb = baca(a, "status_kecamatan", slug), baca(b, "status_kecamatan", slug)
+
+    # 1 — himpunan DAS
     ra, rb = baca(a, "ringkasan_das", slug), baca(b, "ringkasan_das", slug)
     ga, gb = baca(a, "gagal", slug, False), baca(b, "gagal", slug, False)
+    da, db = das_dimodelkan(sa), das_dimodelkan(sb)
     if hanya_ckpt:
-        ta, tb, lbl = set(ra.get("NAMA_DAS", [])), set(rb.get("NAMA_DAS", [])), "DAS berhasil"
+        ta, tb, lbl = da, db, "DAS dimodelkan (dari DAS_semua)"
     else:
-        ta = set(ra.get("NAMA_DAS", [])) | set(ga.get("NAMA_DAS", []))
-        tb = set(rb.get("NAMA_DAS", [])) | set(gb.get("NAMA_DAS", []))
-        lbl = "DAS target"
+        ta = da | set(ga.get("NAMA_DAS", []))
+        tb = db | set(gb.get("NAMA_DAS", []))
+        lbl = "DAS target (dimodelkan + gagal)"
     catat(ta == tb, f"{lbl}: Colab {len(ta)} | VM {len(tb)}"
           + ("" if ta == tb else f" | hanya Colab {sorted(ta - tb)[:10]} | "
                                  f"hanya VM {sorted(tb - ta)[:10]}"))
-    print(f"   berhasil: Colab {len(ra)} | VM {len(rb)}   "
+    print(f"   ringkasan_das (DAS sesi terakhir saja): Colab {len(ra)} | VM {len(rb)}   "
           f"gagal: Colab {len(ga)} | VM {len(gb)}")
 
-    if "hari_maks" in ra and "hari_maks" in rb:
+    # 2 — hari terpilih, hanya bila kedua ringkasan berisi
+    if len(ra) and len(rb) and "hari_maks" in ra and "hari_maks" in rb:
         h = (ra.drop_duplicates("NAMA_DAS").set_index("NAMA_DAS")["hari_maks"]
                .to_frame("colab")
                .join(rb.drop_duplicates("NAMA_DAS").set_index("NAMA_DAS")["hari_maks"]
                        .rename("vm"), how="inner"))
         beda = h[h.colab != h.vm]
         catat(beda.empty, f"hari terpilih identik untuk {len(h) - len(beda)}/{len(h)} "
-                          f"DAS yang berhasil di keduanya")
+                          f"DAS yang ada di kedua ringkasan")
         if not beda.empty:
             print(beda.head(15).to_string())
+    elif "hari_maks" in sa and "hari_maks" in sb:
+        # pengganti: hari terpilih per KECAMATAN dari status_kecamatan (asal HASIL)
+        h = (sa.set_index("KEC_ID")["hari_maks"].to_frame("colab")
+               .join(sb.set_index("KEC_ID")["hari_maks"].rename("vm"), how="inner")
+               .dropna())
+        beda = h[h.colab != h.vm]
+        catat(beda.empty, f"hari terpilih identik untuk {len(h) - len(beda)}/{len(h)} "
+                          f"kecamatan dimodelkan (ringkasan_das kosong → dari status_kecamatan)")
+        if not beda.empty:
+            print(beda.head(15).to_string())
+    else:
+        print("   (hari terpilih tidak dinilai: data tidak tersedia)")
 
     # 3 — status per kecamatan
-    sa, sb = baca(a, "status_kecamatan", slug), baca(b, "status_kecamatan", slug)
     s = sa.set_index("KEC_ID")[["status"]].join(
         sb.set_index("KEC_ID")[["status"]], lsuffix="_colab", rsuffix="_vm", how="outer")
     sama = (s.status_colab == s.status_vm).mean()
