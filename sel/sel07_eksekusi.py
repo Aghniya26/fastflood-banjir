@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from shapely.geometry import box as _box
 from rasterio.warp import transform_bounds
 
-_WAJIB = ["target", "GEOM_CAL", "kec", "KEC_EA", "TP24",
+_WAJIB = ["TGL_SIKLUS", "SIKLUS_JAM", "target", "GEOM_CAL", "kec", "KEC_EA", "TP24",
           "Pencatat", "BERHENTI", "_kunci_cetak", "SLUG", "bbox_aman",
           "pilih_resolusi", "msel_das", "tif_sah", "cache_sah",
           "berkas_cache", "buang_rusak", "payload_das", "jalankan",
@@ -213,8 +213,13 @@ def kerja_das(nd):
             suf      = f"_{bb_tag}"
             tag      = f"{PRE}{SLUG(nd)}_h{hari}_{res}{suf}_{_SUF}"
             run_dir  = f"{OUTDIR}/{tag}"
+            # [VM] Nama raster hujan WAJIB memuat siklus ECMWF dan metode resample.
+            #      Dulu tidak: raster dasarian lama dengan DAS, hari ke-, res dan
+            #      bbox yang sama dipakai ulang ("raster hujan dari cache"), jadi
+            #      FastFlood menerima hujan periode lain walau TP24 sudah baru.
             tif      = (f"{OUTDIR}/rain_{PRE}{SLUG(nd)}_h{hari}_{res}"
-                        f"_bd{_BD}_p{PREDICTOR_HUJAN}{suf}.tif")
+                        f"_bd{_BD}_p{PREDICTOR_HUJAN}{suf}"
+                        f"_{TGL_SIKLUS}{SIKLUS_JAM:02d}_{RESAMPLE_HUJAN[:3]}.tif")
             tag_dem  = f"dem_{SLUG(nd)}_{res}{suf}"
             dem_path = f"{OUTDIR}/{tag_dem}/dem.tif"
             if i_c:
