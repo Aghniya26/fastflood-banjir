@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import socket
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -24,14 +26,27 @@ def kirim(teks: str, diam: bool = False) -> bool:
     data = urllib.parse.urlencode({
         "chat_id": chat, "text": teks,
         "disable_notification": "true" if diam else "false"}).encode()
-    try:
-        with urllib.request.urlopen(
-                f"https://api.telegram.org/bot{token}/sendMessage",
-                data=data, timeout=20) as r:
-            return bool(json.load(r).get("ok"))
-    except Exception as e:                       # jaringan putus, token salah, dst.
-        print(f"⚠️  notifikasi gagal: {type(e).__name__}")
-        return False
+    # [VM] Dicoba 3× (jeda 5 s, 15 s). Run Das I Des 2026: pesan "mulai" hilang
+    #      karena satu URLError sesaat, padahal uji kirim semenit kemudian lolos.
+    sebab = "?"
+    for ke in range(3):
+        try:
+            with urllib.request.urlopen(
+                    f"https://api.telegram.org/bot{token}/sendMessage",
+                    data=data, timeout=20) as r:
+                if json.load(r).get("ok"):
+                    return True
+                sebab = "ok=false"
+        except urllib.error.HTTPError as e:      # 4xx/5xx dari Telegram
+            sebab = f"HTTP {e.code}"
+            if 400 <= e.code < 500 and e.code != 429:
+                break                            # token/chat salah: percuma diulang
+        except Exception as e:                   # jaringan putus, DNS, timeout
+            sebab = f"{type(e).__name__}: {getattr(e, 'reason', e)}"
+        if ke < 2:
+            time.sleep(5 if ke == 0 else 15)
+    print(f"⚠️  notifikasi gagal setelah {ke + 1}× percobaan: {sebab}")
+    return False
 
 
 def kepala() -> str:
