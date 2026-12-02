@@ -314,6 +314,11 @@ def main() -> int:
                       f"dipulihkan dari checkpoint (Sel 7: '0 DAS akan dijalankan')")
             if nomor == 1 and a.produk_ke:
                 ns["DIR_PRODUK"] = os.path.expanduser(a.produk_ke)
+            if nomor == 7 and ns.get("CKPT_GAGAL"):
+                _g = ns["CKPT_GAGAL"]
+                catatan_opsional.append(
+                    f"{len(_g)} checkpoint gagal dibaca → DAS dijalankan ulang: "
+                    + ", ".join(n for n, _ in _g[:5]) + (" …" if len(_g) > 5 else ""))
             if nomor == 7 and ns.get("BERHENTI") is not None and ns["BERHENTI"].is_set():
                 notifikasi.kirim(
                     f"⛔ PEMUTUS ARUS — {label}\n"
