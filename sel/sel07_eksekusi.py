@@ -80,14 +80,29 @@ print(f"  rain = R24/{BAGI_DUR:g} mm/jam × {DUR_JAM:g} jam "
 HASIL, INFO_DAS, GEOM_DAS, KEC_DAS, GAGAL = {}, [], {}, {}, []
 _gagal_beruntun = [0]
 
+CKPT_GAGAL = []          # [VM] (berkas, sebab) — dibaca jalankan.py untuk notifikasi
 if CKPT_HASIL and not ULANG_GAGAL:
-    for _f in glob.glob(f"{DIR_CKPT}/hp_*_{_SUF}.pkl"):
-        try:
-            _d = pd.read_pickle(_f); HASIL[str(_d["NAMA_DAS"].iloc[0])] = _d
-        except Exception:
-            pass
+    _ckpt = glob.glob(f"{DIR_CKPT}/hp_*_{_SUF}.pkl")
+    for _f in _ckpt:
+        # [VM] Baca lewat rclone bisa gagal sesaat. Dulu dilewati diam-diam
+        #      (except: pass) — Das III: hp_SUNGAI_PETUNG_* ada sejak 24 Nov tapi
+        #      tidak termuat. Kini dicoba 3×, lalu dicatat bila tetap gagal.
+        for _ke in range(3):
+            try:
+                _d = pd.read_pickle(_f); HASIL[str(_d["NAMA_DAS"].iloc[0])] = _d
+                break
+            except Exception as _e:
+                if _ke < 2:
+                    time.sleep(5 * (_ke + 1))
+                else:
+                    CKPT_GAGAL.append((os.path.basename(_f),
+                                       f"{type(_e).__name__}: {str(_e)[:80]}"))
     if HASIL:
         print(f"memulihkan {len(HASIL)} DAS dari checkpoint Drive")
+    print(f"checkpoint: {len(_ckpt)} berkas | termuat {len(_ckpt) - len(CKPT_GAGAL)} "
+          f"| gagal dibaca {len(CKPT_GAGAL)}")
+    for _n, _s in CKPT_GAGAL:
+        print(f"   ⚠️  checkpoint gagal dibaca (DAS akan dijalankan ulang): {_n} — {_s}")
 
 sisa = [nd for nd in target if nd not in HASIL]
 
