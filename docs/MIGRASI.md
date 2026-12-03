@@ -28,6 +28,7 @@ Bukti lengkap: `python alat/banding_notebook.py <notebook.ipynb> -v`.
 | 6 | Unggahan raster hujan lewat **rclone** (`copyto` → `link` → `deletefile`), bukan `google.colab.auth` + `googleapiclient` | memakai token rclone terenkripsi yang sama; tidak ada kredensial Google kedua di server |
 | 7 | `nd = futur[fu].` → `nd = futur[fu]` | **salah ketik di notebook 19 Nov — SyntaxError, Sel 7 tidak bisa jalan** |
 | 7 | Checkpoint yang gagal dibaca dicoba 3×, lalu dicatat (`CKPT_GAGAL`) dan dikabarkan lewat Telegram — dulu `except: pass` | gangguan baca rclone sesaat: di uji Das III, `hp_SUNGAI_PETUNG_*` (ada sejak 24 Nov) tidak termuat tanpa pesan apa pun. Pada run normal DAS seperti ini dijalankan ulang lewat API |
+| 7 | Nama raster hujan `rain_*.tif` kini memuat siklus ECMWF dan metode resample (`…_2026120100_bil.tif`) | **bug yang juga ada di Colab**: nama lama hanya DAS + hari ke- + res + bbox, sehingga raster dasarian lama dipakai ulang (`⏭️ raster hujan dari cache`) dan FastFlood menerima hujan periode lain. Di output Colab Das III: 19 DAS memakai raster dari cache |
 
 Sel 3, 4, 5, 8, 9, 10, 11: **tidak berubah satu baris pun.**
 
