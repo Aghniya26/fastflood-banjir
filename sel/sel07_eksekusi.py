@@ -104,7 +104,26 @@ if CKPT_HASIL and not ULANG_GAGAL:
     for _n, _s in CKPT_GAGAL:
         print(f"   ⚠️  checkpoint gagal dibaca (DAS akan dijalankan ulang): {_n} — {_s}")
 
-sisa = [nd for nd in target if nd not in HASIL]
+# [VM] DAS yang PASTI gagal di sesi sebelumnya (cakupan domain < ambang, tak ada
+#      kecamatan pelapor) dicatat di hg_*.json dan TIDAK diulang saat runtime
+#      dimulai ulang. Dulu tidak dicatat: tiap restart mengulang 3 percobaan
+#      (±4 panggilan API) per DAS dan hasilnya tetap gagal. Berkas berakhiran
+#      _SUF, jadi dasarian berikutnya mencoba lagi. ULANG_GAGAL = True = coba lagi.
+GAGAL_TETAP = {}
+if CKPT_HASIL and not ULANG_GAGAL:
+    _hg = glob.glob(f"{DIR_CKPT}/hg_*_{_SUF}.json")
+    for _f in _hg:
+        try:
+            _j = json.load(open(_f)); GAGAL_TETAP[_j["NAMA_DAS"]] = _j["sebab"]
+        except Exception:
+            pass                       # tak terbaca → DAS dicoba lagi (aman, hanya lebih lama)
+    GAGAL.extend({"NAMA_DAS": _n, "sebab": f"{_s} [sesi sebelumnya]"}
+                 for _n, _s in GAGAL_TETAP.items() if _n in target)
+    if _hg:
+        print(f"gagal tetap: {len(_hg)} berkas | {len(GAGAL_TETAP)} DAS dilewati "
+              f"(ULANG_GAGAL = True untuk mencoba lagi)")
+
+sisa = [nd for nd in target if nd not in HASIL and nd not in GAGAL_TETAP]
 
 if SAMPEL_UJI:
     _s = GEOM_CAL.loc[[n for n in target if n in GEOM_CAL.index]].copy()
@@ -385,6 +404,11 @@ with ThreadPoolExecutor(max_workers=N_UTAS) as ex:
             else:
                 print(f"   ❌ {h.get('sebab','?')}")
                 GAGAL.append({"NAMA_DAS": nd, "sebab": h.get("sebab", "?")})
+                # [VM] gagal yang PASTI berulang → catat, supaya restart tidak mengulangnya
+                if CKPT_HASIL and str(h.get("sebab", "")).startswith(
+                        ("cakupan terbaik", "tak ada kecamatan")):
+                    json.dump({"NAMA_DAS": nd, "sebab": h["sebab"]},
+                              open(f"{DIR_CKPT}/hg_{SLUG(nd)}_{_SUF}.json", "w"))
                 if h.get("hitung_gagal"):          # hanya kegagalan API
                     _gagal_beruntun[0] += 1
                     if _gagal_beruntun[0] >= MAKS_GAGAL_BERUNTUN and not BERHENTI.is_set():
