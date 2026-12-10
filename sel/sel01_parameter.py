@@ -115,7 +115,7 @@ PERIODE_TEKS_MANUAL = None        # mis. "Dasarian III Desember 2026"
 SIKLUS_JAM = 0   # ⚠️ tidak lagi bermakna (BMKG bukan siklus jam-an), tapi
                  # masih masuk tag cache Sel 7. Biarkan 0.
 
-# ── FastFlood ─────────────────────────────────────────────────────────────────
+# ── FastFlood ─────────────────────────────────────────────────────────
 import os as _os                         # [VM] kunci dari ~/fastflood/.env
 API_KEY = _os.environ.get("FASTFLOOD_API_KEY", "")
 assert API_KEY, "API_KEY kosong — isi FASTFLOOD_API_KEY di ~/fastflood/.env"
@@ -138,7 +138,7 @@ DUR_JAM  = 3.0                    # durasi yang dikirim ke API
 PAKAI_RASTER   = True             # medan hujan hari terpilih sebagai GeoTIFF
 RESAMPLE_HUJAN = "bilinear"       # "bilinear" | "nearest"
 
-# ── infiltrasi ────────────────────────────────────────────────────────────────
+# ── infiltrasi ────────────────────────────────────────────────────────
 PAKAI_DINF = True                 # d_inf: FastFlood ambil peta infiltrasinya
 MULT_INF   = 0.05                 # pengali kapasitas (hasil kalibrasi)
 INF_SKALAR = None                 # alternatif inf tetap (m/jam); None = mati
