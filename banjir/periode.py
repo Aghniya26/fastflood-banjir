@@ -1,30 +1,36 @@
-"""Turunan parameter per-dasarian dari SATU masukan.
+"""Periode sasaran dan cakupan arsip BMKG dari SATU masukan --periode.
 
-Sebelumnya enam nilai di Sel 1 diubah tangan tiap dasarian:
-TANGGAL, PERIODE_TEKS, SLUG_PERIODE, TAG_PDCHT, GDB_PDCHT, LAYER_PDCHT.
-Keenamnya saling terkait, jadi satu yang terlewat membuat run salah tanpa
-galat. Di sini semuanya diturunkan dari satu periode, misalnya "2026-12-I".
+Versi BMKG (10 Des 2026): label periode dan tag cache LAHIR DI SEL 3 dari hari
+yang benar-benar dirakit. Yang perlu disuntikkan ke Sel 1 tinggal sasarannya:
 
-Aturan yang dibaca dari Sel 1 (versi 12 Nov 2026):
-  · TANGGAL       = hari pertama dasarian yang DIPRAKIRAKAN (siklus 00Z hari itu)
-  · TAG_PDCHT     = dasarian yang DIPRAKIRAKAN       → "202611_dasII"
-  · GDB/LAYER     = dasarian PENERBITAN = satu sebelumnya → "202611das1"
-  · PERIODE_TEKS  = "Dasarian II November 2026 (11–20 November 2026)"
-  · SLUG_PERIODE  = "20261111_20261120"
+  · TAHUN_BULAN = "202612"
+  · DASARIAN    = 1 | 2 | 3
+  · DIR_BMKG    = folder arsip DFTP1D (BMKG_ARSIP di .env)
+
+Modul ini juga memeriksa — dari NAMA berkas saja, dalam hitungan milidetik —
+apakah arsip memuat setiap hari sasaran, supaya run tidak berhenti di Sel 3
+setelah Sel 1–2 sempat berjalan. Pemeriksaan isi tetap di Sel 3.
+
+Konvensi BMKG: DFTP1D_R<R>000000_T<T>000000.nc memuat hari R+1 … R+10
+(hari dinamai menurut UJUNG jendela 24 jam 00Z).
 """
 from __future__ import annotations
 
 import calendar
+import glob
 import os
 import re
-from dataclasses import dataclass, asdict
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, timedelta
 
 ROMAWI = {1: "I", 2: "II", 3: "III"}
 DARI_ROMAWI = {v: k for k, v in ROMAWI.items()}
 BULAN_ID = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
             "Agustus", "September", "Oktober", "November", "Desember"]
 HARI_AWAL = {1: 1, 2: 11, 3: 21}
+POLA_BMKG = re.compile(r"DFTP1D_R(\d{8})\d{6}_T(\d{8})\d{6}\.nc$")
+OFFSET_HARI = 1                     # hari 1 = R + 1 (diverifikasi ulang di Sel 3)
+UKURAN_MIN = 1_000_000              # byte; halaman galat Cloudflare = 39 byte
 
 
 @dataclass(frozen=True)
@@ -33,7 +39,6 @@ class Periode:
     bulan: int
     das: int                      # 1, 2, 3
 
-    # ── tanggal ────────────────────────────────────────────────────────
     @property
     def awal(self) -> date:
         return date(self.tahun, self.bulan, HARI_AWAL[self.das])
@@ -44,6 +49,11 @@ class Periode:
             return date(self.tahun, self.bulan, HARI_AWAL[self.das] + 9)
         return date(self.tahun, self.bulan,
                     calendar.monthrange(self.tahun, self.bulan)[1])
+
+    @property
+    def hari(self) -> list[date]:
+        return [self.awal + timedelta(days=i)
+                for i in range((self.akhir - self.awal).days + 1)]
 
     @property
     def sebelumnya(self) -> "Periode":
@@ -61,10 +71,9 @@ class Periode:
             return Periode(self.tahun, self.bulan + 1, 1)
         return Periode(self.tahun + 1, 1, 1)
 
-    # ── nilai Sel 1 ────────────────────────────────────────────────────
     @property
-    def TANGGAL(self) -> str:
-        return self.awal.strftime("%Y%m%d")
+    def TAHUN_BULAN(self) -> str:
+        return f"{self.tahun}{self.bulan:02d}"
 
     @property
     def PERIODE_TEKS(self) -> str:
@@ -75,22 +84,6 @@ class Periode:
     @property
     def SLUG_PERIODE(self) -> str:
         return f"{self.awal:%Y%m%d}_{self.akhir:%Y%m%d}"
-
-    @property
-    def TAG_PDCHT(self) -> str:
-        return f"{self.tahun}{self.bulan:02d}_das{ROMAWI[self.das]}"
-
-    @property
-    def kode_terbit(self) -> str:
-        """Kode dasarian PENERBITAN PDCHT, gaya nama berkas BMKG: 202611das1."""
-        p = self.sebelumnya
-        return f"{p.tahun}{p.bulan:02d}das{p.das}"
-
-    def gdb_pdcht(self, akar: str) -> str:
-        return f"{akar}/shp/pdcht/PDCHT_Kab_{self.kode_terbit}_final.gdb"
-
-    def layer_pdcht(self) -> str:
-        return f"shp_pdcht_kab_{self.kode_terbit}_final"
 
     @property
     def nama(self) -> str:
@@ -120,26 +113,42 @@ def dari_tanggal(t: date) -> Periode:
     return Periode(t.year, t.month, 1 if t.day <= 10 else (2 if t.day <= 20 else 3))
 
 
-def nilai_sel1(p: Periode, akar: str) -> dict:
-    """Keenam nilai per-dasarian untuk Sel 1."""
-    return {"TANGGAL": p.TANGGAL,
-            "PERIODE_TEKS": p.PERIODE_TEKS,
-            "SLUG_PERIODE": p.SLUG_PERIODE,
-            "TAG_PDCHT": p.TAG_PDCHT,
-            "GDB_PDCHT": p.gdb_pdcht(akar),
-            "LAYER_PDCHT": p.layer_pdcht()}
+def nilai_sel1(p: Periode, akar: str, dir_bmkg: str) -> dict:
+    """Nilai yang disuntikkan ke Sel 1 lewat _PERIODE."""
+    return {"AKAR": akar, "DIR_BMKG": dir_bmkg,
+            "TAHUN_BULAN": p.TAHUN_BULAN, "DASARIAN": p.das}
 
 
-def cari_pdcht(p: Periode, akar: str) -> list[str]:
-    """Kandidat berkas PDCHT dasarian penerbitan, kalau nama bakunya tidak ada.
-    Mencari *.gdb dan *.gpkg di shp/pdcht yang namanya memuat kode terbit."""
-    folder = f"{akar}/shp/pdcht"
-    if not os.path.isdir(folder):
-        return []
-    kode = p.kode_terbit.lower()
-    return sorted(f"{folder}/{n}" for n in os.listdir(folder)
-                  if kode in n.lower() and n.lower().endswith((".gdb", ".gpkg")))
+def arsip_bmkg(dir_bmkg: str) -> tuple[dict[str, date], list[str]]:
+    """({path: R}, [berkas ditolak]) dari NAMA berkas di arsip.
+    Ditolak: nama tak sesuai pola, T ≠ R+10, atau ukuran < 1 MB."""
+    sah, tolak = {}, []
+    for f in sorted(glob.glob(os.path.join(dir_bmkg, "DFTP1D_R*_T*.nc"))):
+        m = POLA_BMKG.search(os.path.basename(f))
+        if not m:
+            tolak.append(f"{os.path.basename(f)} (nama)"); continue
+        r = date(int(m[1][:4]), int(m[1][4:6]), int(m[1][6:]))
+        t = date(int(m[2][:4]), int(m[2][4:6]), int(m[2][6:]))
+        if t != r + timedelta(days=10):
+            tolak.append(f"{os.path.basename(f)} (T ≠ R+10)"); continue
+        if os.path.getsize(f) < UKURAN_MIN:
+            tolak.append(f"{os.path.basename(f)} ({os.path.getsize(f)} byte — bukan NetCDF?)")
+            continue
+        sah[f] = r
+    return sah, tolak
 
 
-__all__ = ["Periode", "urai", "dari_tanggal", "nilai_sel1", "cari_pdcht",
-           "BULAN_ID", "ROMAWI", "asdict"]
+def cakupan_bmkg(p: Periode, dir_bmkg: str) -> tuple[list[date], dict[date, list[str]], list[str]]:
+    """(hari tak tertutup, {hari: [berkas]}, berkas ditolak)."""
+    sah, tolak = arsip_bmkg(dir_bmkg)
+    peta = {h: [] for h in p.hari}
+    for f, r in sah.items():
+        for i in range(10):
+            h = r + timedelta(days=OFFSET_HARI + i)
+            if h in peta:
+                peta[h].append(os.path.basename(f))
+    return [h for h, fs in peta.items() if not fs], peta, tolak
+
+
+__all__ = ["Periode", "urai", "dari_tanggal", "nilai_sel1", "arsip_bmkg",
+           "cakupan_bmkg", "BULAN_ID", "ROMAWI"]
