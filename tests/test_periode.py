@@ -1,52 +1,37 @@
-"""Uji turunan periode terhadap nilai yang ditulis tangan di Sel 1 (12 Nov 2026).
+"""Uji periode dan cakupan arsip BMKG.
 
 Jalankan:  python -m pytest tests  (atau: python tests/test_periode.py)
 """
 import os
 import sys
+import tempfile
 from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from banjir.periode import urai, dari_tanggal, nilai_sel1  # noqa: E402
-
-AKAR = "/content/drive/My Drive/Peringatan_Dini_Banjir_Data"
+from banjir.periode import urai, dari_tanggal, nilai_sel1, cakupan_bmkg  # noqa: E402
 
 
-def test_sama_dengan_sel1_dasarian_II_november():
-    """Nilai persis dari notebook 19 Nov 2026 — acuan uji kesetaraan."""
-    v = nilai_sel1(urai("2026-11-II"), AKAR)
-    assert v["TANGGAL"] == "20261111"
-    assert v["PERIODE_TEKS"] == "Dasarian II November 2026 (11–20 November 2026)"
-    assert v["SLUG_PERIODE"] == "20261111_20261120"
-    assert v["TAG_PDCHT"] == "202611_dasII"
-    assert v["GDB_PDCHT"] == f"{AKAR}/shp/pdcht/PDCHT_Kab_202611das1_final.gdb"
-    assert v["LAYER_PDCHT"] == "shp_pdcht_kab_202611das1_final"
+def test_nilai_sel1():
+    v = nilai_sel1(urai("2026-12-II"), "/data/fastflood", "/data/fastflood/nc")
+    assert v == {"AKAR": "/data/fastflood", "DIR_BMKG": "/data/fastflood/nc",
+                 "TAHUN_BULAN": "202612", "DASARIAN": 2}
 
 
-def test_sama_dengan_sel1_dasarian_III_november():
-    """Nilai persis dari notebook Colab yang menjalankan Dasarian III November."""
-    v = nilai_sel1(urai("2026-11-III"), AKAR)
-    assert v["TANGGAL"] == "20261121"
-    assert v["PERIODE_TEKS"] == "Dasarian III November 2026 (21–30 November 2026)"
-    assert v["SLUG_PERIODE"] == "20261121_20261130"
-    assert v["TAG_PDCHT"] == "202611_dasIII"
-    assert v["GDB_PDCHT"] == f"{AKAR}/shp/pdcht/PDCHT_Kab_202611das2_final.gdb"
-    assert v["LAYER_PDCHT"] == "shp_pdcht_kab_202611das2_final"
-
-
-def test_pergantian_bulan_dan_tahun():
-    p = urai("2026-12-I")
-    assert p.kode_terbit == "202611das3"           # terbit das III November
-    assert p.TAG_PDCHT == "202612_dasI"
-    assert urai("2027-01-I").kode_terbit == "202612das3"
-    assert urai("2026-12-III").berikutnya.nama == "2027-01-I"
-
-
-def test_dasarian_III_ikut_panjang_bulan():
+def test_label_sama_dengan_sel3():
+    """Sel 3 menamai rakitan <awal>_<akhir>; dasarian III ikut panjang bulan."""
     assert urai("2026-11-III").SLUG_PERIODE == "20261121_20261130"
     assert urai("2026-12-III").SLUG_PERIODE == "20261221_20261231"
     assert urai("2027-02-III").SLUG_PERIODE == "20270221_20270228"
     assert urai("2028-02-III").SLUG_PERIODE == "20280221_20280229"
+    assert len(urai("2026-12-III").hari) == 11
+    assert urai("2026-12-II").PERIODE_TEKS == "Dasarian II Desember 2026 (11–20 Desember 2026)"
+
+
+def test_pergantian_bulan_dan_tahun():
+    assert urai("2026-12-III").berikutnya.nama == "2027-01-I"
+    assert urai("2027-01-I").sebelumnya.nama == "2026-12-III"
+    assert dari_tanggal(date(2026, 12, 10)).nama == "2026-12-I"
+    assert dari_tanggal(date(2026, 12, 11)).nama == "2026-12-II"
 
 
 def test_format_masukan():
@@ -60,14 +45,43 @@ def test_format_masukan():
         raise AssertionError(f"seharusnya ditolak: {salah!r}")
 
 
-def test_dari_tanggal():
-    assert dari_tanggal(date(2026, 12, 1)).nama == "2026-12-I"
-    assert dari_tanggal(date(2026, 12, 10)).nama == "2026-12-I"
-    assert dari_tanggal(date(2026, 12, 11)).nama == "2026-12-II"
-    assert dari_tanggal(date(2026, 12, 31)).nama == "2026-12-III"
+def _berkas(d, r, ukuran=2_000_000, t=None):
+    t = t or f"{int(r) + 10:08d}"
+    p = os.path.join(d, f"DFTP1D_R{r}000000_T{t}000000.nc")
+    with open(p, "wb") as f:
+        f.write(b"\0" * ukuran)
+    return p
+
+
+def test_cakupan_dasarian_II_dari_satu_terbitan():
+    """Das II Des (11–20) tertutup penuh oleh R=10 Des (hari 11 … 20)."""
+    with tempfile.TemporaryDirectory() as d:
+        _berkas(d, "20261210")
+        kurang, peta, tolak = cakupan_bmkg(urai("2026-12-II"), d)
+        assert kurang == [] and tolak == []
+        assert all(len(v) == 1 for v in peta.values())
+
+
+def test_cakupan_dasarian_III_11_hari_butuh_tambalan():
+    """Das III Des 21–31 = 11 hari: R=20 menutup 21–30, tanggal 31 kurang."""
+    with tempfile.TemporaryDirectory() as d:
+        _berkas(d, "20261220", t="20261230")
+        kurang, _, _ = cakupan_bmkg(urai("2026-12-III"), d)
+        assert kurang == [date(2026, 12, 31)]
+        _berkas(d, "20261221", t="20261231")
+        kurang, _, _ = cakupan_bmkg(urai("2026-12-III"), d)
+        assert kurang == []
+
+
+def test_berkas_galat_cloudflare_ditolak():
+    """Halaman 403 Cloudflare (39 byte) yang tersimpan dengan nama .nc tidak dihitung."""
+    with tempfile.TemporaryDirectory() as d:
+        _berkas(d, "20261210", ukuran=39)
+        kurang, _, tolak = cakupan_bmkg(urai("2026-12-II"), d)
+        assert len(kurang) == 10 and len(tolak) == 1 and "39 byte" in tolak[0]
 
 
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):
-            f(); print("ok", n)
+            f(); print("lulus", n)

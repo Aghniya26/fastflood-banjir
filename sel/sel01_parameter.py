@@ -1,9 +1,17 @@
 # ═══════════════════════════════════════════════════════════════════════
-#  SEL 1 — PARAMETER        [12 Nov 2026 · 3 pemicu · saklar kanal & resolusi]
-#  Metodologi: pemicu PDCHT BMKG + kerawanan BNPB + hujan ekstrem
+#  SEL 1 — PARAMETER    [10 Des 2026 · SATU pemicu · hujan BMKG rakitan]
+#  Metodologi: pemicu TUNGGAL = prakiraan harian BMKG ≥ AMBANG_HUJAN
 #              hari = sel terbasah di dalam DAS
-#              hujan masukan = medan raster ECMWF
+#              hujan masukan = medan raster BMKG 0,025°
 #              keluaran = 2 shapefile (status kecamatan + genangan)
+#
+#  BEDA DARI VERSI SEBELUMNYA (3 pemicu, ECMWF):
+#    · masukan hujan ECMWF 0,25° → prakiraan BMKG 0,025° (10× lebih halus)
+#    · gerbang PDCHT BMKG      → DIBUANG
+#    · gerbang kerawanan BNPB  → DIBUANG
+#    · gerbang hujan ekstrem   → satu-satunya yang tersisa
+#    · satu berkas GRIB        → RAKITAN dari arsip terbitan harian BMKG
+#    · label & tag cache       → tidak lagi di sini, diturunkan Sel 3
 #
 #  URUTAN BARIS PENTING: sebuah parameter tidak boleh memakai parameter
 #  yang didefinisikan di bawahnya. Sel ini diakhiri penanda SEL1_OK yang
@@ -11,27 +19,28 @@
 #  menolak jalan alih-alih diam-diam memakai nilai lama.
 # ═══════════════════════════════════════════════════════════════════════
 
-#  [VM] Enam nilai per-dasarian (TANGGAL, PERIODE_TEKS, SLUG_PERIODE,
-#  TAG_PDCHT, GDB_PDCHT, LAYER_PDCHT) TIDAK lagi diketik di sini. Semuanya
-#  diturunkan dari satu masukan --periode oleh banjir/periode.py dan
-#  disuntikkan lewat _PERIODE oleh jalankan.py. Parameter lain tetap di sini.
+#  [VM] Periode sasaran (TAHUN_BULAN + DASARIAN), AKAR, dan DIR_BMKG TIDAK
+#  diketik di sini: diturunkan dari --periode dan .env oleh jalankan.py, lalu
+#  disuntikkan lewat _PERIODE. Label & tag cache tetap lahir di Sel 3.
 assert "_PERIODE" in globals(), "jalankan lewat jalankan.py, bukan langsung"
 
 # ── lokasi berkas ─────────────────────────────────────────────────────
-AKAR     = _PERIODE["AKAR"]          # [VM] mount rclone, mis. /home/bhlkit/drive
-DIR_GRIB = f"{AKAR}/ecmwf"
+AKAR     = _PERIODE["AKAR"]          # [VM] data lokal VM, mis. /data/fastflood
 SHP_KEC  = f"{AKAR}/shp/kecamatan_data/Salinan 00 BASE MASUKAN FASFLOOD.shp"
 SHP_DAS  = f"{AKAR}/shp/KEMENHUT_Hasil Update Januari 2025/HASIL_AKHIR_UPDATEING_JANUARI.shp"
 
-#  PENTING — jangan samakan keduanya:
-#  · GDB_PDCHT / LAYER_PDCHT dinamai menurut dasarian PENERBITAN
-#    (202610_das2 = terbit dasarian II Oktober)
-#  · TAG_PDCHT dinamai menurut dasarian yang DIPRAKIRAKAN (202610_dasIII),
-#    dan itulah yang masuk ke tag cache supaya hasil antar-dasarian
-#    tidak saling menimpa.
-GDB_PDCHT   = _PERIODE["GDB_PDCHT"]      # [VM] otomatis dari --periode
-LAYER_PDCHT = _PERIODE["LAYER_PDCHT"]    # None = ambil layer pertama
-TAG_PDCHT   = _PERIODE["TAG_PDCHT"]      # [VM] otomatis dari --periode
+#  Arsip prakiraan harian BMKG, 10 hari per berkas NetCDF:
+#     DFTP1D_R<YYYYMMDD>hhmmss_T<YYYYMMDD+10hari>hhmmss.nc
+#  Berkas DILETAKKAN SENDIRI di DIR_BMKG (tidak ada unduhan otomatis).
+#  Isi folder ini SEBANYAK-BANYAKNYA: Sel 3 memilih sendiri terbitan yang
+#  dibutuhkan periode sasaran, dan arsip yang lengkap itulah yang membuat
+#  dasarian 11 hari dan penyusunan ulang periode lampau mungkin.
+#  Nama berkas hanya dipakai MENYARING kandidat; seluruh informasi waktu
+#  diambil dari metadata di dalam berkas.
+DIR_BMKG    = _PERIODE["DIR_BMKG"]   # [VM] arsip lokal (BMKG_ARSIP di .env)
+BERKAS_BMKG = None       # [VM] Sel 3 memilih sendiri dari arsip; jangan dipaksa
+                         # Atau isi satu path / daftar path untuk membatasi
+                         # kandidat ke berkas tertentu saja.
 
 OUTDIR     = f"{AKAR}/output"
 DIR_CACHE  = f"{AKAR}/cache"
@@ -39,16 +48,72 @@ DIR_CKPT   = f"{AKAR}/cache/ckpt"
 DIR_PRODUK = f"{OUTDIR}/produk"
 
 # ── kotak Indonesia & panjang prakiraan ───────────────────────────────
-BARAT, TIMUR, UTARA, SELATAN = 93.0, 142.5, 8.5, -12.0
-N_HARI = 10                       # satu dasarian
+#  Disetel PAS ke jangkauan grid BMKG (lon 93,000–141,975 | lat
+#  −11,975–8,000). Seluruh daratan Indonesia masuk: titik terluar adalah
+#  Pulau Rondo 6,08°N, Pulau Ndana 11,0°S, batas Papua 141,02°E.
+#  Kotak ini HANYA dipakai Sel 3 untuk memotong berkas.
+BARAT, TIMUR, UTARA, SELATAN = 93.0, 142.0, 8.0, -12.0
+N_HARI = 10      # panjang jendela SATU berkas BMKG. BUKAN panjang periode
+                 # sasaran: itu ditentukan dasarian dan bisa 8–11 hari.
+                 # Sel 3 memakai N_HARI_NYATA hasil perakitan.
 
-# ── sumber hujan ECMWF ────────────────────────────────────────────────
-SUMBER_ECMWF = "google"           # "google" | "aws" | "ecmwf"
-MODEL_ECMWF  = "ifs"
-SIKLUS_JAM   = 0                  # WAJIB 0 atau 12 (06/18 hanya 90 jam)
-TANGGAL      = _PERIODE["TANGGAL"]       # siklus 00Z tgl d menutupi hari d … d+9
-PERIODE_TEKS = _PERIODE["PERIODE_TEKS"]  # [VM] otomatis dari --periode
-SLUG_PERIODE = _PERIODE["SLUG_PERIODE"]  # [VM] otomatis dari --periode
+# ── PERIODE SASARAN & perakitan berkas ────────────────────────────────
+#  TIDAK ADA LABEL DI SINI. SLUG_PERIODE, PERIODE_TEKS, dan TAG_PERIODE
+#  diturunkan Sel 3 dari hari-hari yang benar-benar dirakit. Alasannya
+#  bukan kenyamanan — tangan manusia sudah dua kali gagal di titik ini:
+#    (a) label dasarian salah pada produk yang sudah dibagikan;
+#    (b) TAG lupa diganti → Sel 7 memakai cache periode SEBELUMNYA dan
+#        menghasilkan peta banjir lama dengan label baru, tanpa pesan.
+#
+#  Prakiraan BMKG terbit TIAP HARI, 10 hari ke depan, mulai R+1:
+#      DFTP1D_R20261209…_T20261219… → hari 1 = 10 Des … hari 10 = 19 Des
+#  Karena arsipnya disimpan, satu dasarian bisa dirakit dari terbitan mana
+#  pun yang memuat hari-harinya. Itu yang membuat Dasarian III bulan 31
+#  hari (21–31 = 11 HARI) tetap bisa ditutup, meski satu berkas cuma 10.
+#
+#  Pilih SATU cara menentukan sasaran:
+#    · TAHUN_BULAN + DASARIAN   → dasarian penuh, panjangnya ikut bulan
+#                                 (das III: 11 hari di bulan 31 hari,
+#                                  8–9 hari di Februari)
+#    · TGL_MULAI + TGL_SELESAI  → rentang bebas, mengalahkan yang di atas
+#    · keduanya None            → ikuti berkas dengan R TERBARU apa adanya
+TAHUN_BULAN = _PERIODE["TAHUN_BULAN"]  # [VM] dari --periode
+DASARIAN    = _PERIODE["DASARIAN"]    # [VM] dari --periode
+TGL_MULAI   = None                    # [VM] dari --periode
+TGL_SELESAI = None                    # [VM] dari --periode
+
+#  CARA_RAKIT — bagaimana hari sasaran diambil dari terbitan yang ada:
+#    "tambal" (anjuran) → pakai SESEDIKIT MUNGKIN berkas, utamakan
+#        terbitan paling AWAL yang menutupi paling banyak hari. Untuk
+#        21–31 Des: 21–30 dari R=20, lalu tanggal 31 ditambal dari R=21.
+#        Setara satu terbitan operasional di awal dasarian → bisa
+#        dibandingkan antar-dasarian, dan TAG CACHE-nya stabil: menambah
+#        berkas ke DIR_BMKG tidak mengubah rakitan maupun tag.
+#    "segar" → tiap hari dari terbitan TERSEGAR (lead terkecil). Perkiraan
+#        terbaik per hari, TAPI: (a) medannya tidak pernah bisa ada pada
+#        saat peringatan diterbitkan, jadi ini rekonstruksi bukan
+#        peringatan; (b) tagnya TIDAK stabil — satu berkas baru di folder
+#        mengubah pilihan hari, mengubah tag, dan memaksa run ulang penuh.
+#        Untuk menyusun ulang kejadian lampau, bukan untuk operasional.
+CARA_RAKIT = "tambal"             # "tambal" | "segar"
+
+#  False = berhenti kalau ada hari sasaran yang tidak ada di berkas mana
+#  pun, dan sebutkan tanggalnya. Lebih baik berhenti daripada menerbitkan
+#  dasarian yang bolong tanpa ada yang sadar.
+IZINKAN_HARI_KURANG = False
+
+#  Offset nama berkas → hari 1. R+1 sesuai konvensi BMKG saat ini. Sel 3
+#  MEMVERIFIKASI ini dari time_bnds dan mengoreksi sendiri kalau berbeda,
+#  jadi nilai di sini hanya mempercepat penyaringan nama berkas.
+OFFSET_HARI = 1
+
+#  Pemaksa label, untuk kasus luar biasa saja. Isi hanya kalau Anda sengaja
+#  ingin label BERBEDA dari isi data; Sel 3 membandingkan dan berteriak.
+SLUG_PERIODE_MANUAL = None        # mis. "20261221_20261231"
+PERIODE_TEKS_MANUAL = None        # mis. "Dasarian III Desember 2026"
+
+SIKLUS_JAM = 0   # ⚠️ tidak lagi bermakna (BMKG bukan siklus jam-an), tapi
+                 # masih masuk tag cache Sel 7. Biarkan 0.
 
 # ── FastFlood ─────────────────────────────────────────────────────────
 import os as _os                         # [VM] kunci dari ~/fastflood/.env
@@ -131,46 +196,25 @@ FRAC_TUTUP_TERIMA = 0.50   # cakupan minimum yang MASIH diterima, dengan
                            # dekat khatulistiwa; menolak DAS yang 93%
                            # tercakup lebih merugikan daripada memakainya.
 
-# ── gerbang pemicu: PDCHT BMKG ────────────────────────────────────────
-PD_INDEX  = "KATEGORI_INDEX"      # 1=Tidak ada peringatan, 2=Waspada, 3=Siaga
-PD_KAT    = "KATEGORI"
-PD_KAB    = "KABUPATEN"
-PD_PROV   = "PROVINSI"
-AMBANG_KATEGORI = 2               # ≥2 → ikut dijalankan
-IRISAN_MIN_KM2  = 1.0             # saringan anti-serpihan, bukan hidrologis
-FRAC_WARN_MIN   = 0.01
+# ── GERBANG PEMICU TUNGGAL: hujan prakiraan BMKG ──────────────────────
+#  Diukur pada SEL GRID TERBASAH di dalam kecamatan, pada hari terbasahnya
+#  dalam periode sasaran — ukuran yang sama dengan cara DAS memilih
+#  harinya. Berlaku untuk SELURUH kecamatan, tanpa syarat status apa pun.
+AMBANG_HUJAN = 50.0               # mm/24 jam
 
-# ── gerbang pemicu 2: kerawanan banjir BNPB ───────────────────────────
-#  Alasan ditambahkan: ada kecamatan yang TIDAK masuk peringatan PDCHT
-#  tapi aktualnya banjir. Kerawanan BNPB menangkap kerentanan FISIK
-#  (dataran rendah, kapasitas drainase) yang tidak terlihat dari hujan.
-#
-#  Sumber status: kolom S_BNPB berisi "Aman" / "Rentan" / "Sangat Rentan".
-#  · Kalau kolom itu SUDAH ada di dalam SHP_KEC → biarkan SHP_BNPB = None,
-#    Sel 4 membacanya langsung tanpa join (paling aman, tanpa risiko salah
-#    pasang).
-#  · Kalau terpisah → isi SHP_BNPB; Sel 4 mencari kunci join sendiri
-#    (OBJECTID → FIDZ → join spasial lewat titik wakil kecamatan).
-SHP_BNPB   = f"{AKAR}/bnpb/KEJADIAN_BNPB.shp"          # mis. f"{AKAR}/shp/bnpb/rawan_banjir_kec.shp"
-BNPB_KOL   = "S_BNPB"    # kolom status di sumbernya
-BNPB_KUNCI = None        # kolom join; None = deteksi otomatis
+#  ⚠️ ANGKANYA SAMA, ARTINYA TIDAK. Pada grid ECMWF 0,25° (±770 km²)
+#  sebagian besar kecamatan LEBIH KECIL dari satu sel, jadi "sel terbasah"
+#  praktis = rata-rata wilayah sel itu. Pada grid BMKG 0,025° (±7,7 km²)
+#  satu kecamatan rata-rata memuat ±44 sel, jadi "sel terbasah" adalah
+#  PUNCAK lokal — nilai yang jauh lebih tinggi dari rata-ratanya.
+#  Akibatnya ambang 50 mm kini JAUH LEBIH SENSITIF daripada sebelumnya.
+#  UKURAN_PICU menyediakan pembanding tanpa mengubah kode:
+#     "sel_maks" → sel terbasah di dalam kecamatan   (pilihan Anda)
+#     "wilayah"  → rata-rata berbobot luas kecamatan (setara arti lama)
+#  Sel 5 selalu MENCETAK jumlah terpicu menurut KEDUANYA, jadi selisihnya
+#  terlihat dalam satu kali jalan.
+UKURAN_PICU = "sel_maks"          # "sel_maks" | "wilayah"
 
-STATUS_BNPB = ("AMAN", "RENTAN", "SANGAT RENTAN")
-URUT_BNPB   = {"AMAN": 0, "RENTAN": 1, "SANGAT RENTAN": 2}
-
-#  Ambang hujan 24 jam (mm) yang membuat sebuah KECAMATAN jadi pemicu.
-#  Diukur pada SEL GRID TERBASAH di dalam kecamatan itu, pada hari
-#  terbasahnya dalam dasarian — ukuran yang sama dengan pemilihan hari DAS.
-#  None = status itu tidak pernah memicu lewat jalur BNPB.
-AMBANG_BNPB        = {"SANGAT RENTAN": 10.0, "RENTAN": 20.0, "AMAN": None}
-
-# ── gerbang pemicu 3: hujan ekstrem, lepas dari status apa pun ────────
-#  Berlaku untuk SELURUH kecamatan Indonesia, termasuk yang berstatus
-#  Aman dan yang tidak terdaftar di shapefile BNPB.
-AMBANG_HUJAN_PAKSA = 50.0
-
-PAKAI_PEMICU_BNPB  = True
-PAKAI_PEMICU_HUJAN = True
 #  Kecamatan pemicu menarik SEMUA DAS yang beririsan dengannya, tanpa
 #  pagu luas irisan: lebih baik menjalankan DAS berlebih daripada
 #  kehilangan kecamatan yang terbelah di perbatasan DAS.
@@ -182,7 +226,12 @@ LANTAI_HUJAN = 4.0                # mm/24j, diukur pada sel terbasah DAS.
                                   # Turun dari 20 → 4 setelah atlas
                                   # infiltrasi menunjukkan kapasitas
                                   # terendah 0,55 mm/jam.
-F_BOBOT      = 12                 # subpiksel per sel grid untuk matriks bobot
+#  F_BOBOT = subpiksel per sisi sel grid untuk matriks bobot.
+#  Pada grid 0,25° nilai 12 memberi subpiksel ±2,3 km. Pada grid BMKG
+#  0,025° nilai 4 sudah memberi ±0,7 km — LEBIH HALUS dari sebelumnya —
+#  dengan kerja rasterisasi ±9× lebih ringan. Jangan naikkan tanpa alasan:
+#  biayanya kuadratik.
+F_BOBOT      = 4
 
 # ── bentuk DAS & bbox ─────────────────────────────────────────────────
 GABUNG_NOMOR    = True            # "BULU HADIK 2..9" → "BULU HADIK"
@@ -268,31 +317,33 @@ KANAL_POTONG_BENTUK = False
 KEC_ID_SRC, KEC_NAMA, KEC_KAB, KEC_PROV = "OBJECTID", "WADMKC", "WADMKK", "WADMPR"
 DAS_NAMA  = "NAMA_DAS"
 EA        = "EPSG:6933"          # CRS luas-sama untuk SEMUA hitungan luas
-SUMBER_TEKS = ("ECMWF IFS + FastFlood | pemicu: PDCHT BMKG, "
-               "kerawanan banjir BNPB, hujan ekstrem")
+SUMBER_TEKS = ("Prakiraan harian BMKG 0,025° + FastFlood | pemicu: "
+               f"hujan ≥ {AMBANG_HUJAN:g} mm/24 jam")
 
 # ── pemeriksaan konsistensi ───────────────────────────────────────────
-import os as _os2
+import os as _os2, glob as _glob2
 _os2_ada = _os2.path.exists
-assert SIKLUS_JAM in (0, 12), "ECMWF open-data: 06/18Z hanya sampai 90 jam"
-assert TANGGAL is None or (isinstance(TANGGAL, str) and len(TANGGAL) == 8)
+assert CARA_RAKIT in ("tambal", "segar")
+assert DASARIAN in (None, 1, 2, 3), "DASARIAN harus None, 1, 2, atau 3"
+assert TAHUN_BULAN is None or (isinstance(TAHUN_BULAN, str)
+       and len(TAHUN_BULAN) == 6 and TAHUN_BULAN.isdigit()
+       and 1 <= int(TAHUN_BULAN[4:6]) <= 12), "TAHUN_BULAN harus 'YYYYMM'"
+assert bool(TAHUN_BULAN) == bool(DASARIAN), \
+       "TAHUN_BULAN dan DASARIAN harus diisi berdua atau dikosongkan berdua"
+assert bool(TGL_MULAI) == bool(TGL_SELESAI), \
+       "TGL_MULAI dan TGL_SELESAI harus diisi berdua atau dikosongkan berdua"
+assert isinstance(OFFSET_HARI, int) and -2 <= OFFSET_HARI <= 2
 assert RESAMPLE_HUJAN in ("bilinear", "nearest")
 assert HARI_CARA in ("sel_maks", "wilayah")
-assert AMBANG_KATEGORI in (2, 3)
+assert UKURAN_PICU in ("sel_maks", "wilayah")
+assert AMBANG_HUJAN > 0, "AMBANG_HUJAN adalah SATU-SATUNYA pemicu — tidak boleh ≤ 0"
+assert 1 <= F_BOBOT <= 12, "F_BOBOT di luar 1–12; biayanya kuadratik"
 assert 0.0 < FRAC_TUTUP_TERIMA <= 1.0
 assert RES_TETAP is None or RES_TETAP in dict(TANGGA_RES), \
        f"RES_TETAP harus None atau salah satu dari {[r for r, _ in TANGGA_RES]}"
 assert not (KANAL_POTONG_BENTUK and not BUANG_KANAL), \
        ("KANAL_POTONG_BENTUK=True butuh BUANG_KANAL=True — tidak masuk akal "
         "memotong bentuk memakai alur yang tidak sedang dibuang")
-assert set(AMBANG_BNPB) == set(STATUS_BNPB), \
-       f"AMBANG_BNPB harus memuat tepat {STATUS_BNPB}"
-assert AMBANG_BNPB["AMAN"] is None, "status Aman tidak boleh memicu lewat jalur BNPB"
-assert all(v is None or v > 0 for v in AMBANG_BNPB.values())
-assert AMBANG_BNPB["SANGAT RENTAN"] <= AMBANG_BNPB["RENTAN"] <= AMBANG_HUJAN_PAKSA, \
-       "ambang harus makin longgar untuk status makin rawan"
-assert set(URUT_BNPB) == set(STATUS_BNPB)
-assert SHP_BNPB is None or _os2_ada(SHP_BNPB), f"SHP_BNPB tidak ditemukan: {SHP_BNPB}"
 assert PREDICTOR_HUJAN in (1, 2, 3)
 assert BUFFER_COBA[0] == BUFFER_DEG, "BUFFER_COBA tidak sinkron dengan BUFFER_DEG"
 assert 1000 <= MAKS_PX_SISI <= 10000
@@ -305,22 +356,39 @@ assert abs(KELAS_GENANG[2][1] - AMBANG_STATUS["dalam"])  < 1e-9
 for _i in range(len(KELAS_GENANG) - 1):
     assert abs(KELAS_GENANG[_i][2] - KELAS_GENANG[_i+1][1]) < 1e-9, \
            "kelas genangan harus bersambung tanpa celah/tumpang tindih"
-assert _os2.path.exists(GDB_PDCHT), f"GDB PDCHT tidak ditemukan: {GDB_PDCHT}"
 
-print(f"periode   : {PERIODE_TEKS}")
-print(f"siklus    : {TANGGAL} {SIKLUS_JAM:02d}Z ({N_HARI} hari) via {SUMBER_ECMWF}")
-print(f"PDCHT     : {_os2.path.basename(GDB_PDCHT)} → tag '{TAG_PDCHT}'")
-print(f"pemicu    : {PD_INDEX} ≥ {AMBANG_KATEGORI} "
-      f"(irisan ≥ {IRISAN_MIN_KM2:g} km² ATAU ≥ {FRAC_WARN_MIN:.0%} luas DAS)")
-print(f"pemicu 2  : BNPB Sangat Rentan ≥ {AMBANG_BNPB['SANGAT RENTAN']:g} mm | "
-      f"Rentan ≥ {AMBANG_BNPB['RENTAN']:g} mm"
-      + ("" if PAKAI_PEMICU_BNPB else "   [NONAKTIF]"))
-print(f"pemicu 3  : hujan ≥ {AMBANG_HUJAN_PAKSA:g} mm di kecamatan mana pun"
-      + ("" if PAKAI_PEMICU_HUJAN else "   [NONAKTIF]"))
-print(f"sumber BNPB: " + ("kolom '" + BNPB_KOL + "' di dalam SHP_KEC"
-      if SHP_BNPB is None else _os2.path.basename(SHP_BNPB)))
-print(f"hari      : {HARI_CARA} | lantai {LANTAI_HUJAN:g} mm/24j")
-print(f"hujan     : R24/{BAGI_DUR:g} mm/jam × {DUR_JAM:g} jam "
+#  Berkas hujan WAJIB ada sebelum apa pun dijalankan — tanpa itu seluruh
+#  sel berikutnya tidak ada gunanya. Berkas MANA yang dipakai ditentukan
+#  Sel 3 menurut periode sasaran; di sini cuma dipastikan ada isinya.
+if BERKAS_BMKG:
+    _bl = [BERKAS_BMKG] if isinstance(BERKAS_BMKG, str) else list(BERKAS_BMKG)
+    _hil = [p for p in _bl if not _os2_ada(p)]
+    assert not _hil, f"BERKAS_BMKG tidak ditemukan: {_hil}"
+    _n_nc = len(_bl)
+else:
+    assert _os2.path.isdir(DIR_BMKG), \
+           (f"DIR_BMKG bukan folder: {DIR_BMKG}\n  buat foldernya dan "
+            f"letakkan berkas DFTP1D_R*_T*.nc dari BMKG di sana")
+    _nc = sorted(_glob2.glob(f"{DIR_BMKG}/DFTP1D_R*_T*.nc"))
+    assert _nc, (f"tidak ada berkas DFTP1D_R*_T*.nc di {DIR_BMKG}\n"
+                 f"  isi folder: {sorted(_os2.listdir(DIR_BMKG))[:10]}")
+    _n_nc = len(_nc)
+
+print(f"hujan     : BMKG — {_n_nc} berkas kandidat"
+      + ("" if not BERKAS_BMKG else "  (DIPAKSA lewat BERKAS_BMKG)"))
+print("sasaran   : " + (f"{TAHUN_BULAN} dasarian {DASARIAN}" if DASARIAN else
+      (f"{TGL_MULAI} … {TGL_SELESAI}" if TGL_MULAI else
+       "mengikuti berkas R terbaru"))
+      + f" | rakit '{CARA_RAKIT}'"
+      + ("" if not IZINKAN_HARI_KURANG else " | hari kurang DIIZINKAN"))
+print(f"periode   : label & tag diturunkan Sel 3 dari rakitan"
+      + ("" if not (SLUG_PERIODE_MANUAL or PERIODE_TEKS_MANUAL)
+         else f"   [ADA PEMAKSA: {SLUG_PERIODE_MANUAL} / {PERIODE_TEKS_MANUAL}]"))
+print(f"pemicu    : TUNGGAL — hujan ≥ {AMBANG_HUJAN:g} mm/24j di kecamatan "
+      f"mana pun ({UKURAN_PICU})")
+print(f"            PDCHT & kerawanan BNPB sudah DIBUANG dari metodologi")
+print(f"hari      : {HARI_CARA} | lantai {LANTAI_HUJAN:g} mm/24j | F_BOBOT {F_BOBOT}")
+print(f"hujan→API : R24/{BAGI_DUR:g} mm/jam × {DUR_JAM:g} jam "
       f"= {DUR_JAM/BAGI_DUR:.2f} × R24 mm | raster {RESAMPLE_HUJAN} "
       f"predictor {PREDICTOR_HUJAN}")
 print(f"DEM       : {DEM_MODEL} | " + (

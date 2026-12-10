@@ -29,7 +29,7 @@ KEC_PETA["_urut"]      = KEC_PETA["status"].map(URUT_STATUS).fillna(0).astype(in
 KEC_PETA = gpd.GeoDataFrame(KEC_PETA, geometry="geometry", crs=4326)
 
 print(f"═══ RINGKASAN — {PERIODE_TEKS} ═══")
-print(f"pemicu          : PDCHT {PD_INDEX} ≥ {AMBANG_KATEGORI}")
+print(f"pemicu          : hujan BMKG ≥ {AMBANG_HUJAN:g} mm/24j ({UKURAN_PICU})")
 print(f"DAS dimodelkan  : {len(HASIL)} dari {len(target)} target")
 print(f"kecamatan model : {int(KEC_PETA.dimodelkan.sum()):,} dari {len(KEC_PETA):,}")
 for s in ["AWAS", "SIAGA", "WASPADA", "NORMAL"]:

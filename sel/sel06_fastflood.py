@@ -339,6 +339,35 @@ def raster_hujan_hari(hari, dem_path, out_tif, nodata=0.0, cat=print):
 
 
 # ───────────────────── topeng & klasifikasi status ───────────────────
+def baca_channel(p_ch):
+    """[VM] Baca channel.geojson PER FITUR → (GeoDataFrame EPSG:4326, n_rusak).
+
+    Sejak ±1 Des 2026 berkas channel dari FastFlood memuat LineString bertitik
+    tunggal. pyogrio/fiona menolak SELURUH berkas karenanya
+    (GEOSException: point array must contain 0 or >1 elements), sehingga
+    topeng sungai kosong dan air di alur terhitung genangan. Di sini fitur
+    dibaca satu per satu; yang tak sah dibuang dan dihitung. Garis 1 titik
+    tak punya panjang, jadi membuangnya tidak mengubah topeng secara berarti.
+    """
+    g = json.load(open(p_ch, encoding="utf-8"))
+    nama_crs = str(((g.get("crs") or {}).get("properties") or {}).get("name", ""))
+    if nama_crs and not any(k in nama_crs for k in ("CRS84", "4326")):
+        raise ValueError(f"CRS channel tak dikenal: {nama_crs}")
+    geoms, rusak = [], 0
+    for ft in g.get("features") or []:
+        gm = (ft or {}).get("geometry")
+        if not gm:
+            continue
+        try:
+            s = _shape(gm)
+        except Exception:
+            rusak += 1
+            continue
+        if not s.is_empty:
+            geoms.append(s)
+    return gpd.GeoDataFrame(geometry=geoms, crs=4326), rusak
+
+
 def topeng_lengkap(run_dir, das_geom, cat=print):
     """(kedalaman, transform, crs, sah, kanal) — SEKALI baca whout.tif.
 
@@ -365,7 +394,10 @@ def topeng_lengkap(run_dir, das_geom, cat=print):
     # DAS tanpa alur OSM menghasilkan berkas 0 byte → GDAL melempar error.
     if os.path.exists(p_ch) and os.path.getsize(p_ch) > 0:
         try:
-            ch = gpd.read_file(p_ch).to_crs(crs)
+            ch, _rusak = baca_channel(p_ch)          # [VM] dulu gpd.read_file → B2
+            if _rusak:
+                cat(f"      ℹ️  channel: {_rusak} garis tak sah dibuang, {len(ch)} dipakai")
+            ch = ch.to_crs(crs)
             ch = ch[ch.geometry.notna() & ~ch.geometry.is_empty]
             if len(ch):
                 kanal = rasterize(

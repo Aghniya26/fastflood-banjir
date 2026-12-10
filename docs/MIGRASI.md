@@ -1,5 +1,33 @@
 # Migrasi Colab → VM: apa yang berubah
 
+## Versi BMKG (10 Des 2026) — berlaku sekarang
+
+Sumber: `notebook/fastflood_colab.ipynb` (versi BMKG, disinkronkan dari Colab).
+Bukti: `python alat/banding_notebook.py notebook/fastflood_colab.ipynb -v` — yang berbeda
+hanya baris `[VM]`; Sel 3, 4, 5, 8, 9, 10 identik.
+
+| Sel | Perubahan `[VM]` | Alasan |
+|---|---|---|
+| 1 | `AKAR`, `DIR_BMKG`, `TAHUN_BULAN`, `DASARIAN` dari `--periode` + `.env`; `BERKAS_BMKG=None`, `TGL_MULAI/SELESAI=None` | label & tag cache tetap lahir di Sel 3 dari hari yang dirakit |
+| 1 | `API_KEY` hanya dari `FASTFLOOD_API_KEY` | Colab Secrets tidak ada |
+| 2 | `!pip install` dan `drive.mount()` dihapus | `requirements.txt`; data lokal |
+| 6 | Unggahan raster hujan lewat rclone (sama dengan versi ECMWF) | lihat di bawah |
+| 6, 11 | `channel.geojson` dibaca **per fitur** (`baca_channel`), garis 1-titik dibuang dan dicatat | **B2 — juga terjadi di Colab**: sejak ±1 Des sebagian `channel.geojson` FastFlood memuat LineString 1 titik → `GEOSException: point array must contain 0 or >1 elements` → seluruh berkas gagal dibaca → topeng sungai kosong → genangan & status bias naik. Di Colab Das I Des: 12/15 DAS sampel gagal |
+| 7 | Nama raster hujan memuat sidik periode BMKG (`TAG_PERIODE`) + metode resample | tanpa itu raster dasarian lain dipakai ulang dari cache |
+| 7 | Checkpoint gagal baca dicoba 3× lalu dicatat (`CKPT_GAGAL`) | sama dengan versi ECMWF |
+
+Di luar sel (`jalankan.py`): pemeriksaan cakupan arsip BMKG dari nama berkas, `--das`,
+unggah produk ke `PRODUK_DRIVE`, dan SIGTERM yang benar-benar menghentikan antrean Sel 7
+(dulu `kill` menunggu SELURUH antrean DAS selesai karena `ThreadPoolExecutor` menunggu
+di `__exit__`).
+
+**Sel 6, 7 dan 11 notebook perlu tambalan yang sama untuk B2 dan nama raster** supaya Colab dan VM
+setara — dikirim terpisah dan disimpan dari Colab ke cabang yang sama.
+
+---
+
+## Versi ECMWF (19 Nov 2026) — arsip
+
 Sumber: `ECMWF_X_PDCHT_VERSION_(FASTFLOOD).ipynb`, versi 19 November 2026.
 Bukti lengkap: `python alat/banding_notebook.py <notebook.ipynb> -v`.
 

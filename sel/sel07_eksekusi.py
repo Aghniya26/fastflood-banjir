@@ -232,13 +232,13 @@ def kerja_das(nd):
             suf      = f"_{bb_tag}"
             tag      = f"{PRE}{SLUG(nd)}_h{hari}_{res}{suf}_{_SUF}"
             run_dir  = f"{OUTDIR}/{tag}"
-            # [VM] Nama raster hujan WAJIB memuat siklus ECMWF dan metode resample.
-            #      Dulu tidak: raster dasarian lama dengan DAS, hari ke-, res dan
-            #      bbox yang sama dipakai ulang ("raster hujan dari cache"), jadi
-            #      FastFlood menerima hujan periode lain walau TP24 sudah baru.
+            # [VM] Nama raster hujan WAJIB memuat sidik medan hujan. Versi ECMWF
+            #      memakai siklus (B1); versi BMKG mengisi TGL_SIKLUS dengan hari
+            #      pertama periode, jadi rakitan ulang periode yang sama dari
+            #      terbitan lain akan memakai raster LAMA. _HSH memuat TAG_PDCHT
+            #      (= TAG_PERIODE, berisi sidik rakitan) dan RESAMPLE_HUJAN.
             tif      = (f"{OUTDIR}/rain_{PRE}{SLUG(nd)}_h{hari}_{res}"
-                        f"_bd{_BD}_p{PREDICTOR_HUJAN}{suf}"
-                        f"_{TGL_SIKLUS}{SIKLUS_JAM:02d}_{RESAMPLE_HUJAN[:3]}.tif")
+                        f"_bd{_BD}_p{PREDICTOR_HUJAN}{suf}_{_HSH}.tif")
             tag_dem  = f"dem_{SLUG(nd)}_{res}{suf}"
             dem_path = f"{OUTDIR}/{tag_dem}/dem.tif"
             if i_c:

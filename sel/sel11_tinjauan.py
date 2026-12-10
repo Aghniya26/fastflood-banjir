@@ -124,7 +124,7 @@ if TAMPIL_KANAL_MODEL and "INFO_IDX" in globals():
                 and os.path.getsize(p_ch) > 0):
             continue
         try:
-            ch = gpd.read_file(p_ch).to_crs(4326)
+            ch = baca_channel(p_ch)[0]   # [VM] pembaca per fitur (Sel 6), lihat B2
             ch = ch[ch.geometry.notna() & ~ch.geometry.is_empty]
             if len(ch):
                 _bag_ch.append(gpd.GeoDataFrame(
@@ -163,7 +163,7 @@ peta.get_root().html.add_child(folium.Element(f"""
   <div style="margin-top:8px;color:#666;border-top:1px solid #ddd;padding-top:6px">
     {PERIODE_TEKS}<br>
     {len(HASIL)} DAS · {int(MOD.shape[0]):,} kecamatan dimodelkan<br>
-    Pemicu PDCHT BMKG kategori ≥ {AMBANG_KATEGORI}<br>
+    Pemicu hujan BMKG ≥ {AMBANG_HUJAN:g} mm/24 jam<br>
     Alur sungai dikeluarkan dari statistik
   </div>
 </div>"""))
