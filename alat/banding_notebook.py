@@ -10,6 +10,7 @@ import difflib
 import glob
 import json
 import os
+import re
 import sys
 
 AKAR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -18,7 +19,9 @@ AKAR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def main(nb_path: str) -> int:
     nb = json.load(open(nb_path, encoding="utf-8"))
     kode = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
-    kode = [k for k in kode if "SEL " in k[:300]]          # buang sel mount Colab
+    # hanya sel bernomor bulat ("SEL 7 —"); sel mount Colab dan sel opsional
+    # seperti "SEL 3b" (peta hujan terbasah) tidak dimigrasi
+    kode = [k for k in kode if re.search(r"SEL \d+ —", k[:300])]
     berkas = sorted(glob.glob(os.path.join(AKAR, "sel", "sel[0-9][0-9]_*.py")))
     if len(kode) != len(berkas):
         print(f"⚠️  notebook punya {len(kode)} sel bernomor, repo {len(berkas)}")
