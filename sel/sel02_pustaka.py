@@ -18,12 +18,10 @@ from shapely.ops import unary_union
 
 assert globals().get("SEL1_OK"), "Sel 1 gagal di tengah — jalankan ulang Sel 1"
 
-# [VM] drive.mount() dihapus — Drive sudah di-mount rclone oleh mulai_run.sh,
-#      dan jalankan.py menolak jalan bila AKAR bukan titik mount.
+# [VM] drive.mount() dihapus — data ada di disk lokal VM (AKAR), Drive hanya
+#      dipakai lewat rclone untuk unggahan raster (Sel 6) dan produk (jalankan.py).
 
-DIR_SHP = f"{DIR_PRODUK}/shp_{SLUG_PERIODE}"
-for d in (OUTDIR, DIR_CACHE, DIR_CKPT, DIR_PRODUK, DIR_SHP,
-          DIR_GRIB, f"{DIR_GRIB}/arsip"):
+for d in (OUTDIR, DIR_CACHE, DIR_CKPT, DIR_PRODUK, DIR_BMKG):
     os.makedirs(d, exist_ok=True)
 
 DIBUAT = datetime.now().strftime("%Y-%m-%d %H:%M")
