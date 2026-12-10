@@ -165,7 +165,7 @@ for _p, (_R, _h0, _n) in _IDX.items():
         _PUNYA.setdefault(_h0 + pd.Timedelta(days=_k), []).append(
             (_p, int((_h0 + pd.Timedelta(days=_k) - _R).days)))
 
-# ── D. PILIH berkas per hari ──────────────────────────────────────────────
+# ── D. PILIH berkas per hari ──────────────────────────────────────────
 if _s0 is None:                      # tanpa sasaran → ikuti berkas R terbaru
     _p0 = max(_IDX, key=lambda p: _IDX[p][0])
     SASARAN = pd.date_range(_IDX[_p0][1], periods=_IDX[_p0][2], freq="D")
@@ -217,7 +217,7 @@ if len(_urut) > 1:
           f"satu prakiraan tunggal. Lead berbeda berarti keterampilan "
           f"berbeda; kolom 'lead' mencatatnya per hari.")
 
-# ── E. RAKIT tp24 ───────────────────────────────────────────────────────
+# ── E. RAKIT tp24 ─────────────────────────────────────────────────────
 _lapis, _ref = {}, None
 for _p in _urut:
     with xr.open_dataset(_p, decode_timedelta=False) as _ds:
