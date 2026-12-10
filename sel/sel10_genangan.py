@@ -200,7 +200,7 @@ kamus = pd.DataFrame([
  ("status_kecamatan","DAS","teks","nama DAS yang menyentuh kecamatan ini"),
  ("status_kecamatan","HARI","bulat","hari ke-n dasarian yang dimodelkan"),
  ("status_kecamatan","R24_MM","desimal","hujan wilayah DAS hari terpilih, mm/24 jam"),
- ("status_kecamatan","SEL_MAX_MM","desimal","sel grid ECMWF terbasah di dalam DAS, mm/24 jam"),
+ ("status_kecamatan","SEL_MAX_MM","desimal","sel grid BMKG 0,025 derajat terbasah di dalam DAS, mm/24 jam"),
  ("status_kecamatan","INF_AKT","desimal","infiltrasi aktual FastFlood, mm/jam"),
  ("status_kecamatan","RES","teks","resolusi DEM yang dipakai (20m/40m/80m)"),
  ("status_kecamatan","D_P95_M","desimal","kedalaman persentil-95 di kecamatan, meter"),
@@ -244,11 +244,13 @@ SISTEM KOORDINAT
   melar ke batas ubin DEM, sehingga tampak bergeser bila CRS diabaikan.
 
 METODOLOGI
-  1. DAS dipilih dari PDCHT BMKG, kabupaten {PD_INDEX} >= {AMBANG_KATEGORI}
-     (Waspada/Siaga). DAS ikut bila irisannya >= {IRISAN_MIN_KM2:g} km2
-     atau >= {FRAC_WARN_MIN:.0%} luas DAS.
-  2. Dari 10 hari dasarian dipilih hari dengan sel grid ECMWF TERBASAH
-     di dalam DAS. Lantai {LANTAI_HUJAN:g} mm/24 jam.
+  1. DAS dipilih dari PRAKIRAAN HARIAN BMKG (grid 0,025 derajat, 10 hari):
+     kecamatan dengan hujan >= {AMBANG_HUJAN:g} mm/24 jam memicu, dan SETIAP
+     DAS yang beririsan dengan kecamatan itu dijalankan. Hujan kecamatan
+     diukur pada {'sel grid TERBASAH' if UKURAN_PICU=='sel_maks' else 'RATA-RATA berbobot luas'}
+     di dalam kecamatan, pada hari terbasahnya.
+  2. Dari 10 hari dipilih hari dengan sel grid BMKG TERBASAH di dalam DAS.
+     Lantai {LANTAI_HUJAN:g} mm/24 jam.
   3. Hujan masuk FastFlood sebagai medan raster hari itu,
      intensitas = R24 / {BAGI_DUR:g} mm/jam, durasi {DUR_JAM:.0f} jam.
   4. DEM {DEM_MODEL}; resolusi {_teks_res}
